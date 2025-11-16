@@ -1,10 +1,10 @@
 import pandas as pd
 import numpy as np
 from sklearn.model_selection import train_test_split
-from sklearn.neighbors import KNeighborsClassifier
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.preprocessing import StandardScaler, LabelEncoder
 from sklearn.pipeline import Pipeline
-import cv2
+from PIL import Image
 import joblib
 import pathlib
 
@@ -18,22 +18,26 @@ labels = []
 for idx, row in labels_df.iterrows():
     img_path = images_dir / row['filename']
     if img_path.exists():
-        with open(img_path, 'rb') as f:
-            img_bytes = f.read()
-        img = cv2.imdecode(np.frombuffer(img_bytes, np.uint8), cv2.IMREAD_COLOR)
-        if img is not None:
-            images.append(img)
-            labels.append(row['label'])
+        try:
+            img = Image.open(img_path)
+            img = img.convert('RGB')
+            img_array = np.array(img)
+            if img_array is not None:
+                images.append(img_array)
+                labels.append(row['label'])
+        except Exception as e:
+            print(f"Error loading image {img_path}: {e}")
+            continue
 
 features = []
 for img in images:
-    img_rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+    img_rgb = img
     fv = []
     for ch in range(3):
         d = img_rgb[:, :, ch].flatten()
         fv.extend([np.mean(d), np.std(d), np.var(d), np.median(d), np.min(d), np.max(d)])
         fv.extend((np.histogram(d, bins=32, range=(0, 256))[0] / len(d))[:10])
-    g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).flatten()
+    g = (0.299 * img_rgb[:, :, 0] + 0.587 * img_rgb[:, :, 1] + 0.114 * img_rgb[:, :, 2]).flatten()
     fv.extend([np.mean(g), np.std(g), np.var(g)])
     features.append(fv)
 
@@ -52,12 +56,12 @@ X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_
 
 pipeline = Pipeline([
     ('scaler', StandardScaler()),
-    ('knn', KNeighborsClassifier(n_neighbors=7, weights='distance', metric='euclidean'))
+    ('random_forest', RandomForestClassifier(n_estimators=100, max_depth=20, min_samples_split=5, min_samples_leaf=2, random_state=42, n_jobs=-1))
 ])
 
 pipeline.fit(X_train, y_train)
 
 trained_models_dir = pathlib.Path(__file__).parent.parent / 'Trained-Models'
 trained_models_dir.mkdir(exist_ok=True)
-model_path = trained_models_dir / 'knn weather classifier.joblib'
+model_path = trained_models_dir / 'random forest weather classifier.joblib'
 joblib.dump(pipeline, model_path)

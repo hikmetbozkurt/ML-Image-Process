@@ -4,7 +4,7 @@ from sklearn.metrics import classification_report, confusion_matrix
 from sklearn.preprocessing import StandardScaler, LabelEncoder
 import pandas as pd
 import numpy as np
-import cv2
+from PIL import Image
 import pathlib
 
 images_dir = pathlib.Path(__file__).parent.parent / 'images'
@@ -17,22 +17,26 @@ labels = []
 for idx, row in labels_df.iterrows():
     img_path = images_dir / row['filename']
     if img_path.exists():
-        with open(img_path, 'rb') as f:
-            img_bytes = f.read()
-        img = cv2.imdecode(np.frombuffer(img_bytes, np.uint8), cv2.IMREAD_COLOR)
-        if img is not None:
-            images.append(img)
-            labels.append(row['label'])
+        try:
+            img = Image.open(img_path)
+            img = img.convert('RGB')
+            img_array = np.array(img)
+            if img_array is not None:
+                images.append(img_array)
+                labels.append(row['label'])
+        except Exception as e:
+            print(f"Error loading image {img_path}: {e}")
+            continue
 
 features = []
 for img in images:
-    img_rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+    img_rgb = img
     fv = []
     for ch in range(3):
         d = img_rgb[:, :, ch].flatten()
         fv.extend([np.mean(d), np.std(d), np.var(d), np.median(d), np.min(d), np.max(d)])
         fv.extend((np.histogram(d, bins=32, range=(0, 256))[0] / len(d))[:10])
-    g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).flatten()
+    g = (0.299 * img_rgb[:, :, 0] + 0.587 * img_rgb[:, :, 1] + 0.114 * img_rgb[:, :, 2]).flatten()
     fv.extend([np.mean(g), np.std(g), np.var(g)])
     features.append(fv)
 
